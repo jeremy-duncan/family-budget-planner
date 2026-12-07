@@ -31,7 +31,7 @@ $chart = [
     ],
 ];
 
-function cat_rows(array $c, string $key, int $n): void
+function cat_rows(array $c, string $key, int $n, array $catOpts): void
 { ?>
   <tbody class="cat" data-key="<?= h($key) ?>">
     <tr class="cat-head"><td colspan="<?= $n + 5 ?>">
@@ -48,8 +48,10 @@ function cat_rows(array $c, string $key, int $n): void
     <?php foreach ($c['items'] as $it):
         $k = 'e' . (int)$it['id']; ?>
       <tr class="item">
-        <td><input class="name" name="items[<?= $k ?>][name]" value="<?= h($it['name']) ?>" required maxlength="120">
-            <input type="hidden" name="items[<?= $k ?>][cat]" value="<?= h($key) ?>"></td>
+        <td><div class="name-cell"><input class="name" name="items[<?= $k ?>][name]" value="<?= h($it['name']) ?>" required maxlength="120">
+            <select class="item-cat" name="items[<?= $k ?>][cat]" aria-label="Category for <?= h($it['name']) ?>" title="Move to another category">
+            <?php foreach ($catOpts as $ok => $on): ?><option value="<?= h($ok) ?>"<?= $ok === $key ? ' selected' : '' ?>><?= h($on) ?></option><?php endforeach; ?>
+            </select></div></td>
         <?php foreach ($it['amounts'] as $i => $v): ?>
           <td class="num"><input class="amt" name="items[<?= $k ?>][a][<?= $i ?>]" value="<?= number_format($v, 2, '.', '') ?>" inputmode="decimal"></td>
         <?php endforeach; ?>
@@ -155,7 +157,14 @@ render_header($budget['name'], $user);
     <table class="grid">
       <thead><tr><th>Item</th><?php foreach ($labels as $l): ?><th class="num"><?= h($l) ?></th><?php endforeach; ?>
         <th class="num">Monthly</th><th title="Months until the item ends; blank means ongoing">Ends after (mo)</th><th>Note</th><th></th></tr></thead>
-      <?php foreach ($cats as $c) { cat_rows($c, 'c' . (int)$c['id'], $n); } ?>
+      <?php
+      $catOpts = [];
+      foreach ($cats as $c) {
+          $catOpts['c' . (int)$c['id']] = $c['name'];
+      }
+      foreach ($cats as $c) {
+          cat_rows($c, 'c' . (int)$c['id'], $n, $catOpts);
+      } ?>
       <tbody id="grid-summary">
         <tr class="cat-total" id="sum-income"><td>Income</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
         <tr class="cat-total" id="sum-expense"><td>Total expenses</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
@@ -165,7 +174,7 @@ render_header($budget['name'], $user);
     <p class="no-print"><button type="submit">Save budget</button></p>
   </div>
 </form>
-<template id="cat-template"><?php cat_rows(['name' => 'New category', 'kind' => 'expense', 'items' => []], '__KEY__', $n); ?></template>
+<template id="cat-template"><?php cat_rows(['name' => 'New category', 'kind' => 'expense', 'items' => []], '__KEY__', $n, $catOpts); ?></template>
 
 <div class="card no-print">
   <details>

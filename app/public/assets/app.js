@@ -167,8 +167,8 @@
       const k = 'n' + (++seq);
       const tr = document.createElement('tr');
       tr.className = 'item';
-      let cells = '<td><input class="name" name="items[' + k + '][name]" required maxlength="120" placeholder="Item name">' +
-        '<input type="hidden" name="items[' + k + '][cat]" value="' + catKey + '"></td>';
+      let cells = '<td><div class="name-cell"><input class="name" name="items[' + k + '][name]" required maxlength="120" placeholder="Item name">' +
+        '<select class="item-cat" name="items[' + k + '][cat]" aria-label="Category" title="Move to another category"></select></div></td>';
       for (let i = 0; i < periods; i++) cells += '<td class="num"><input class="amt" name="items[' + k + '][a][' + i + ']" value="0.00" inputmode="decimal"></td>';
       cells += '<td class="num item-month">$0.00</td><td><input class="short" name="items[' + k + '][ends]" inputmode="numeric" placeholder="ongoing"></td>' +
         '<td><input class="note" name="items[' + k + '][note]" maxlength="500"></td><td><button type="button" class="icon del-item" title="Remove item">&#x2715;</button></td>';
@@ -176,19 +176,48 @@
       return tr;
     };
 
-    form.addEventListener('input', (e) => { if (e.target.matches('input.amt, select.kind')) recalc(); });
-    form.addEventListener('change', (e) => { if (e.target.matches('select.kind')) recalc(); });
+    // Every item row has a category dropdown; keep its options in step with the categories on the page.
+    const syncCatOptions = () => {
+      const cats = [...form.querySelectorAll('tbody.cat')].map((tb) => ({
+        key: tb.dataset.key,
+        name: tb.querySelector('input.catname').value.trim() || '(unnamed category)',
+      }));
+      form.querySelectorAll('select.item-cat').forEach((sel) => {
+        const current = sel.closest('tbody.cat').dataset.key;
+        sel.replaceChildren(...cats.map((c) => new Option(c.name, c.key, false, c.key === current)));
+      });
+    };
+
+    form.addEventListener('input', (e) => {
+      if (e.target.matches('input.amt, select.kind')) recalc();
+      if (e.target.matches('input.catname')) syncCatOptions();
+    });
+    form.addEventListener('change', (e) => {
+      if (e.target.matches('select.kind')) recalc();
+      if (e.target.matches('select.item-cat')) {
+        // Move the row into the chosen category, just above that category's Total row.
+        const tr = e.target.closest('tr');
+        const target = form.querySelector('tbody.cat[data-key="' + CSS.escape(e.target.value) + '"]');
+        if (target && target !== tr.closest('tbody.cat')) {
+          target.insertBefore(tr, target.querySelector('tr.cat-total'));
+          tr.classList.add('moved');
+          recalc();
+          syncCatOptions();
+        }
+      }
+    });
     form.addEventListener('click', (e) => {
       const t = e.target;
       if (t.matches('.add-item')) {
         const tb = t.closest('tbody');
         tb.insertBefore(itemRow(tb.dataset.key), tb.querySelector('tr.cat-total'));
+        syncCatOptions();
         recalc();
       } else if (t.matches('.del-item')) {
         t.closest('tr').remove();
         recalc();
       } else if (t.matches('.del-cat')) {
-        if (window.confirm('Remove this category and all of its items? (Saved when you click Save budget.)')) { t.closest('tbody').remove(); recalc(); }
+        if (window.confirm('Remove this category and all of its items? (Saved when you click Save budget.)')) { t.closest('tbody').remove(); syncCatOptions(); recalc(); }
       }
     });
     const addCat = document.getElementById('add-category');
@@ -203,6 +232,7 @@
         const newTb = form.querySelectorAll('tbody.cat');
         const last = newTb[newTb.length - 1];
         last.insertBefore(itemRow(k), last.querySelector('tr.cat-total'));
+        syncCatOptions();
         last.querySelector('input.catname').focus();
         recalc();
       });

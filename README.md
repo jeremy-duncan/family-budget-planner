@@ -8,7 +8,7 @@ Platform: Ubuntu 26.04 LTS, Apache 2.4.66 with PHP 8.5, PostgreSQL 18, OpenSSL 3
 
 - **Budgets with pay periods.** Amount columns match how you are paid (default "1st Pay" and "2nd Pay"; any 1 to 12 columns). Monthly totals are the sum of the columns. Per-period "Remaining" matches the Total Expenses / Remaining block of a typical budget spreadsheet.
 - **Spreadsheet import (.xlsx).** Reads a budget workbook, shows a preview, and flags any TOTALS cell that does not match its line items before saving.
-- **Line item editor.** Add, rename, remove and move items and categories, with live totals. Each item can end after N months (for example a card that is "DONE IN 3 MOS").
+- **Line item editor.** Add, rename and remove items and categories, and move an item to another category with the dropdown next to its name, with live totals. Each item can end after N months (for example a card that is "DONE IN 3 MOS").
 - **Scenarios.** Saved, named sets of changes applied in order:
   - targets: all income, all expenses, one category, one item, or a new income or expense item
   - changes: percent, annual percent compounding monthly, plus or minus dollars per month, or set to a dollar amount

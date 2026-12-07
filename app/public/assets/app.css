@@ -90,3 +90,6 @@ details summary { cursor: pointer; color: var(--accent); }
 .between { justify-content: space-between; }
 .mt { margin-top: 1.2rem; }
 .mt-s { margin-top: .8rem; }
+.name-cell { display: flex; gap: .4rem; align-items: center; }
+.name-cell select.item-cat { max-width: 10rem; font-size: .85rem; color: var(--text-secondary); }
+tr.item.moved td { background: color-mix(in srgb, var(--series-4) 14%, transparent); }
