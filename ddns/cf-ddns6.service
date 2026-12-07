@@ -1,0 +1,26 @@
+[Unit]
+Description=Update Cloudflare AAAA record with this host's IPv6 address
+Documentation=https://github.com/jeremy-duncan/family-budget-planner/tree/main/ddns
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/cf-ddns6 --config /etc/cf-ddns6/config
+LoadCredential=token:/etc/cf-ddns6/token
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+TimeoutStartSec=60

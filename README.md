@@ -119,6 +119,8 @@ The installer refuses a certificate whose key does not match, and an ML-DSA slot
 
 ### IPv6
 
+For a host whose IPv6 prefix changes (dynamic addressing), install the Cloudflare updater in [`ddns/`](ddns/README.md) so the AAAA record follows the address. Do not pass `--ip` to `install.sh` on such a host: keep only DNS names in the certificate.
+
 `ports.conf` (`Listen 80`, `Listen 443`) binds all IPv4 and IPv6 addresses. The ufw rules apply to both families when `IPV6=yes` in `/etc/default/ufw` (the Ubuntu default); the installer warns if it is not. PostgreSQL listens on localhost only. The installer's final check tests the handshake on `127.0.0.1` and `[::1]` and lists the listening sockets.
 
 ## Spreadsheet import rules
@@ -149,6 +151,7 @@ The first sheet is the budget:
 install.sh                 Ubuntu 26.04 installer (idempotent)
 apache/budgetapp.conf.in   Apache site template
 pqc/make-pqc-certs.sh      ML-DSA / ECDSA PKI and CSR tool
+ddns/                      Cloudflare IPv6 dynamic DNS updater (systemd timer)
 sql/schema.sql             PostgreSQL schema (re-runnable)
 app/public/                Web root: pages, CSS, JS, bundled Chart.js
 app/lib/                   Bootstrap, projection engine, .xlsx importer
