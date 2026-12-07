@@ -1,0 +1,7 @@
+# Local configuration and secrets
+config.php
+!app/config.sample.php
+*.key
+*.pem
+*.csr
+/pki/
