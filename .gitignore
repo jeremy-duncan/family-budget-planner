@@ -5,3 +5,5 @@ config.php
 *.pem
 *.csr
 /pki/
+__pycache__/
+*.pyc
