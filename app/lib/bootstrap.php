@@ -24,11 +24,22 @@ function db(): PDO
     static $pdo = null;
     if ($pdo === null) {
         $c = config();
-        $pdo = new PDO($c['db_dsn'], $c['db_user'], $c['db_pass'], [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-        ]);
+        try {
+            $pdo = new PDO($c['db_dsn'], $c['db_user'], $c['db_pass'], [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+            ]);
+        } catch (PDOException $e) {
+            error_log('budgetapp: database connection failed: ' . $e->getMessage());
+            if (PHP_SAPI === 'cli') {
+                fwrite(STDERR, "Database connection failed: " . $e->getMessage() . "\n");
+                exit(1);
+            }
+            http_response_code(503);
+            header('Retry-After: 30');
+            exit('The budget database is not available right now. Try again shortly; if it continues, check that PostgreSQL is running.');
+        }
     }
     return $pdo;
 }
@@ -40,13 +51,15 @@ function start_session(): void
     }
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     session_name('BUDGETSESS');
-    session_set_cookie_params([
+    if (!session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
         'secure'   => $secure,
         'httponly' => true,
         'samesite' => 'Strict',
-    ]);
+    ])) {
+        error_log('budgetapp: session_set_cookie_params failed; check for php_admin_value session.* overrides');
+    }
     ini_set('session.use_strict_mode', '1');
     session_start();
     $idle = (int)(config()['session_idle_minutes'] ?? 30) * 60;
@@ -60,9 +73,7 @@ function start_session(): void
 function send_security_headers(): void
 {
     header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
-    header('X-Content-Type-Options: nosniff');
-    header('Referrer-Policy: no-referrer');
-    header('X-Frame-Options: DENY');
+    // HSTS, X-Content-Type-Options, X-Frame-Options and Referrer-Policy are set by Apache.
     header('Cache-Control: no-store');
 }
 

@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS app_user (
     last_login    timestamptz
 );
 
+-- Upgrades for databases created by earlier versions (safe to re-run).
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS failed_logins integer NOT NULL DEFAULT 0;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS locked_until timestamptz;
+
 CREATE TABLE IF NOT EXISTS budget (
     id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     owner_id       bigint NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,

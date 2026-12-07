@@ -8,27 +8,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = trim((string)($_POST['username'] ?? ''));
     $pass = (string)($_POST['password'] ?? '');
 
-    // Simple per-session throttle against password guessing.
+    // Throttle per session and per account: 5 failures lock the account for 15 minutes.
     $_SESSION['login_fail'] = $_SESSION['login_fail'] ?? 0;
-    if ($_SESSION['login_fail'] >= 5 && time() - ($_SESSION['login_fail_at'] ?? 0) < 300) {
-        $error = 'Too many failed attempts. Wait 5 minutes and try again.';
+    $st = db()->prepare('SELECT id, password_hash, failed_logins, locked_until > now() AS locked FROM app_user WHERE username = ?');
+    $st->execute([$user]);
+    $row = $st->fetch();
+    if (($_SESSION['login_fail'] >= 5 && time() - ($_SESSION['login_fail_at'] ?? 0) < 900) || ($row && $row['locked'])) {
+        $error = 'Too many failed attempts. Wait 15 minutes and try again.';
+    } elseif ($row && password_verify($pass, $row['password_hash'])) {
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int)$row['id'];
+        $_SESSION['login_fail'] = 0;
+        if (password_needs_rehash($row['password_hash'], password_algo())) {
+            db()->prepare('UPDATE app_user SET password_hash = ? WHERE id = ?')
+                ->execute([password_hash($pass, password_algo()), $row['id']]);
+        }
+        db()->prepare('UPDATE app_user SET last_login = now(), failed_logins = 0, locked_until = NULL WHERE id = ?')->execute([$row['id']]);
+        redirect('/');
     } else {
-        $st = db()->prepare('SELECT id, password_hash FROM app_user WHERE username = ?');
-        $st->execute([$user]);
-        $row = $st->fetch();
-        if ($row && password_verify($pass, $row['password_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['uid'] = (int)$row['id'];
-            $_SESSION['login_fail'] = 0;
-            if (password_needs_rehash($row['password_hash'], password_algo())) {
-                db()->prepare('UPDATE app_user SET password_hash = ? WHERE id = ?')
-                    ->execute([password_hash($pass, password_algo()), $row['id']]);
-            }
-            db()->prepare('UPDATE app_user SET last_login = now() WHERE id = ?')->execute([$row['id']]);
-            redirect('/');
+        if (!$row) {
+            password_verify($pass, '$argon2id$v=19$m=65536,t=4,p=1$UzR0TWM5ejd5LlY0Ry9Xcg$DWCu5Vk8GYIEsAIOmSFXcR1jBXE5XWHS0BB1PeTcAOs'); // equalize timing
+        } else {
+            db()->prepare("UPDATE app_user SET failed_logins = failed_logins + 1,
+                           locked_until = CASE WHEN failed_logins + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END
+                           WHERE id = ?")->execute([$row['id']]);
         }
         $_SESSION['login_fail']++;
         $_SESSION['login_fail_at'] = time();
+        error_log('budgetapp: failed login for "' . substr(preg_replace('/[^A-Za-z0-9._-]/', '?', $user), 0, 64) . '" from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
         $error = 'Invalid username or password.';
     }
 }

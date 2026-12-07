@@ -39,7 +39,7 @@ if (strlen($pass) < 15) {
 }
 $hash = password_hash($pass, password_algo());
 $st = db()->prepare('INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, ?)
-                     ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash,
+                     ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, failed_logins = 0, locked_until = NULL,
                      display_name = CASE WHEN EXCLUDED.display_name <> \'\' THEN EXCLUDED.display_name ELSE app_user.display_name END
                      RETURNING (xmax = 0) AS inserted');
 $st->execute([$user, $display, $hash]);

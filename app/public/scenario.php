@@ -95,7 +95,7 @@ render_header($s['name'], $user);
 $diff = $ts['ending_balance'] - $tb['ending_balance'];
 ?>
 <p class="small"><a href="/budget.php?id=<?= (int)$budget['id'] ?>">&larr; <?= h($budget['name']) ?></a></p>
-<div class="row" style="justify-content:space-between">
+<div class="row between">
   <h1><?= h($s['name']) ?></h1>
   <div class="row no-print">
     <a class="btn secondary" href="/compare.php?budget=<?= (int)$budget['id'] ?>&amp;s[]=<?= (int)$s['id'] ?>">Compare</a>
@@ -122,7 +122,7 @@ $diff = $ts['ending_balance'] - $tb['ending_balance'];
   <div class="card"><h2>Expenses by category</h2><div class="chart-box"><canvas id="chart-stack" role="img" aria-label="Scenario expenses by category by month"></canvas></div></div>
 </div>
 
-<form method="post" action="/scenario_save.php" id="adj-form" class="card scroll" style="margin-top:1.2rem">
+<form method="post" action="/scenario_save.php" id="adj-form" class="card scroll mt">
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="update">
   <input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>">

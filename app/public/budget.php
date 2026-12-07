@@ -67,7 +67,7 @@ function cat_rows(array $c, string $key, int $n): void
 
 render_header($budget['name'], $user);
 ?>
-<div class="row" style="justify-content:space-between">
+<div class="row between">
   <h1><?= h($budget['name']) ?></h1>
   <div class="row no-print">
     <a class="btn secondary" href="/compare.php?budget=<?= (int)$budget['id'] ?>">Compare scenarios</a>
@@ -90,13 +90,13 @@ render_header($budget['name'], $user);
   <div class="card"><h2>Monthly expenses by category</h2><div class="chart-box"><canvas id="chart-categories" role="img" aria-label="Monthly expenses by category"></canvas></div></div>
 </div>
 
-<div class="card" style="margin-top:1.2rem">
+<div class="card mt">
   <h2>Quick what-if</h2>
   <div class="slider-row"><label for="qi-income">Income change</label><input type="range" id="qi-income" min="-50" max="50" step="1" value="0"><span id="qi-income-val">0%</span></div>
   <div class="slider-row"><label for="qi-expense">Expense change</label><input type="range" id="qi-expense" min="-50" max="50" step="1" value="0"><span id="qi-expense-val">0%</span></div>
   <p>Month 1 remaining: <strong id="qi-net"></strong>. Cumulative after 24 months: <strong id="qi-end"></strong>.</p>
   <div class="chart-box"><canvas id="chart-quick" role="img" aria-label="Cumulative savings, current budget versus what-if"></canvas></div>
-  <form method="post" action="/scenario_save.php" class="row no-print" style="margin-top:.8rem">
+  <form method="post" action="/scenario_save.php" class="row no-print mt-s">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="quick">
     <input type="hidden" name="budget_id" value="<?= (int)$budget['id'] ?>">
@@ -108,7 +108,7 @@ render_header($budget['name'], $user);
 </div>
 
 <div class="card">
-  <div class="row" style="justify-content:space-between"><h2>Scenarios</h2>
+  <div class="row between"><h2>Scenarios</h2>
     <form method="post" action="/scenario_save.php" class="inline no-print"><?= csrf_field() ?>
       <input type="hidden" name="action" value="seed"><input type="hidden" name="budget_id" value="<?= (int)$budget['id'] ?>">
       <button class="secondary" type="submit" title="Adds any built-in scenarios that are missing">Restore built-in scenarios</button></form>
@@ -148,7 +148,7 @@ render_header($budget['name'], $user);
   <?= csrf_field() ?>
   <input type="hidden" name="budget_id" value="<?= (int)$budget['id'] ?>">
   <div class="card scroll">
-    <div class="row" style="justify-content:space-between">
+    <div class="row between">
       <h2>Budget line items</h2>
       <div class="row no-print"><button type="button" class="secondary" id="add-category">+ Category</button><button type="submit">Save budget</button></div>
     </div>
@@ -170,7 +170,7 @@ render_header($budget['name'], $user);
 <div class="card no-print">
   <details>
     <summary>Budget settings</summary>
-    <form method="post" action="/budget_save.php" class="row" style="margin-top:.8rem">
+    <form method="post" action="/budget_save.php" class="row mt-s">
       <?= csrf_field() ?>
       <input type="hidden" name="budget_id" value="<?= (int)$budget['id'] ?>">
       <input type="hidden" name="action" value="settings">

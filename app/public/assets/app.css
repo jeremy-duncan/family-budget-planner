@@ -87,3 +87,6 @@ form.inline { display: inline; }
 details summary { cursor: pointer; color: var(--accent); }
 .scroll { overflow-x: auto; }
 @media print { .topbar, button, .no-print { display: none !important; } body { background: #fff; } }
+.between { justify-content: space-between; }
+.mt { margin-top: 1.2rem; }
+.mt-s { margin-top: .8rem; }

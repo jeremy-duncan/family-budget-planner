@@ -18,14 +18,24 @@ $H = max(1, min(360, (int)($_GET['months'] ?? 24)));
 $months = month_labels($budget['start_month'], $H);
 
 $series = [];
-$base = project($cats, [], $H, 0.0);
-$series[] = ['name' => 'Current budget', 'baseline' => true, 'balance' => array_column($base, 'balance'), 'net' => array_column($base, 'net'), 't' => projection_totals($base), 'id' => null];
+$baselineId = null;
 foreach ($all as $s) {
     if (!in_array((int)$s['id'], $selected, true)) {
         continue;
     }
-    $p = project($cats, load_adjustments((int)$s['id']), $H, (float)$s['starting_balance']);
-    $series[] = ['name' => $s['name'], 'baseline' => false, 'balance' => array_column($p, 'balance'), 'net' => array_column($p, 'net'), 't' => projection_totals($p), 'id' => (int)$s['id']];
+    $adj = load_adjustments((int)$s['id']);
+    $p = project($cats, $adj, $H, (float)$s['starting_balance']);
+    // A selected scenario with no changes and no starting balance is the baseline itself.
+    $isBase = $baselineId === null && !$adj && (float)$s['starting_balance'] == 0.0;
+    if ($isBase) {
+        $baselineId = (int)$s['id'];
+    }
+    $series[] = ['name' => $s['name'], 'baseline' => $isBase, 'balance' => array_column($p, 'balance'), 'net' => array_column($p, 'net'), 't' => projection_totals($p), 'id' => (int)$s['id']];
+}
+usort($series, fn($a, $b) => $b['baseline'] <=> $a['baseline']);
+if ($baselineId === null) {
+    $base = project($cats, [], $H, 0.0);
+    array_unshift($series, ['name' => 'Current budget', 'baseline' => true, 'balance' => array_column($base, 'balance'), 'net' => array_column($base, 'net'), 't' => projection_totals($base), 'id' => null]);
 }
 $chart = ['type' => 'compare', 'months' => $months, 'series' => array_map(fn($x) => ['name' => $x['name'], 'baseline' => $x['baseline'], 'balance' => $x['balance'], 'net' => $x['net']], $series)];
 
@@ -47,7 +57,7 @@ render_header('Compare scenarios', $user);
   <div class="card"><h2>Cumulative balance</h2><div class="chart-box tall"><canvas id="chart-cmp-balance" role="img" aria-label="Cumulative balance by scenario"></canvas></div></div>
   <div class="card"><h2>Monthly net</h2><div class="chart-box tall"><canvas id="chart-cmp-net" role="img" aria-label="Monthly net by scenario"></canvas></div></div>
 </div>
-<div class="card scroll" style="margin-top:1.2rem">
+<div class="card scroll mt">
   <table>
     <thead><tr><th>Scenario</th><th class="num">Total income</th><th class="num">Total expenses</th><th class="num">Avg monthly net</th><th class="num">Balance after <?= $H ?> months</th><th class="num">vs current budget</th><th class="num">Months short</th></tr></thead>
     <tbody>
