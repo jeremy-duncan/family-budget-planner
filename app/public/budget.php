@@ -31,25 +31,41 @@ $chart = [
     ],
 ];
 
-function cat_rows(array $c, string $key, int $n, array $catOpts): void
+/** Column labels repeated at the top of each category block and of the totals section. */
+function col_head(array $labels, string $first, bool $withCategory): void
 { ?>
+    <tr class="col-head">
+      <th><?php if ($withCategory): ?><div class="name-cell"><span class="grow"><?= h($first) ?></span><span class="cat-col">Category</span></div><?php else: ?><?= h($first) ?><?php endif; ?></th>
+      <?php foreach ($labels as $l): ?><th class="num"><?= h($l) ?></th><?php endforeach; ?>
+      <th class="num">Monthly</th>
+      <th title="Months until the item ends; blank means ongoing"><?= $withCategory ? 'Ends after (mo)' : '' ?></th>
+      <th><?= $withCategory ? 'Note' : '' ?></th><th></th>
+    </tr>
+<?php }
+
+function cat_rows(array $c, string $key, array $labels, array $catOpts): void
+{
+    $n = count($labels); ?>
   <tbody class="cat" data-key="<?= h($key) ?>">
     <tr class="cat-head"><td colspan="<?= $n + 5 ?>">
       <div class="row">
-        <input class="catname" name="cats[<?= h($key) ?>][name]" value="<?= h($c['name']) ?>" required maxlength="120" aria-label="Category name">
-        <select class="kind" name="cats[<?= h($key) ?>][kind]" aria-label="Category type">
+        <label class="cat-label">Category <input class="catname" name="cats[<?= h($key) ?>][name]" value="<?= h($c['name']) ?>" required maxlength="120" placeholder="Category name"></label>
+        <label class="cat-label">Type <select class="kind" name="cats[<?= h($key) ?>][kind]">
           <option value="expense"<?= $c['kind'] === 'expense' ? ' selected' : '' ?>>Expense</option>
           <option value="income"<?= $c['kind'] === 'income' ? ' selected' : '' ?>>Income</option>
-        </select>
-        <button type="button" class="secondary add-item">+ Item</button>
+        </select></label>
+        <span class="grow"></span>
+        <button type="button" class="secondary add-item">+ Add item</button>
         <button type="button" class="danger del-cat">Remove category</button>
       </div>
     </td></tr>
+    <?php col_head($labels, 'Item', true); ?>
+    <tr class="empty<?= $c['items'] ? ' hidden' : '' ?>"><td colspan="<?= $n + 5 ?>" class="muted small">No items in this category yet. Click <strong>+ Add item</strong>, or move items here with the Category dropdown on any item.</td></tr>
     <?php foreach ($c['items'] as $it):
         $k = 'e' . (int)$it['id']; ?>
       <tr class="item">
-        <td><div class="name-cell"><input class="name" name="items[<?= $k ?>][name]" value="<?= h($it['name']) ?>" required maxlength="120">
-            <select class="item-cat" name="items[<?= $k ?>][cat]" aria-label="Category for <?= h($it['name']) ?>" title="Move to another category">
+        <td><div class="name-cell"><input class="name" name="items[<?= $k ?>][name]" value="<?= h($it['name']) ?>" required maxlength="120" aria-label="Item name">
+            <select class="item-cat" name="items[<?= $k ?>][cat]" aria-label="Category for <?= h($it['name']) ?>" title="Choose a category to move this item">
             <?php foreach ($catOpts as $ok => $on): ?><option value="<?= h($ok) ?>"<?= $ok === $key ? ' selected' : '' ?>><?= h($on) ?></option><?php endforeach; ?>
             </select></div></td>
         <?php foreach ($it['amounts'] as $i => $v): ?>
@@ -61,7 +77,7 @@ function cat_rows(array $c, string $key, int $n, array $catOpts): void
         <td><button type="button" class="icon del-item" title="Remove item">&#x2715;</button></td>
       </tr>
     <?php endforeach; ?>
-    <tr class="cat-total"><td>Total</td>
+    <tr class="cat-total"><td><span class="cat-total-name"><?= h($c['name']) ?></span> total</td>
       <?php for ($i = 0; $i < $n; $i++): ?><td class="num cat-period"></td><?php endfor; ?>
       <td class="num cat-month"></td><td colspan="3"></td></tr>
   </tbody>
@@ -152,29 +168,29 @@ render_header($budget['name'], $user);
   <div class="card scroll">
     <div class="row between">
       <h2>Budget line items</h2>
-      <div class="row no-print"><button type="button" class="secondary" id="add-category">+ Category</button><button type="submit">Save budget</button></div>
+      <div class="row no-print"><button type="button" class="secondary" id="add-category">+ Add category</button><button type="submit">Save budget</button></div>
     </div>
     <table class="grid">
-      <thead><tr><th>Item</th><?php foreach ($labels as $l): ?><th class="num"><?= h($l) ?></th><?php endforeach; ?>
-        <th class="num">Monthly</th><th title="Months until the item ends; blank means ongoing">Ends after (mo)</th><th>Note</th><th></th></tr></thead>
       <?php
       $catOpts = [];
       foreach ($cats as $c) {
           $catOpts['c' . (int)$c['id']] = $c['name'];
       }
       foreach ($cats as $c) {
-          cat_rows($c, 'c' . (int)$c['id'], $n, $catOpts);
+          cat_rows($c, 'c' . (int)$c['id'], $labels, $catOpts);
       } ?>
       <tbody id="grid-summary">
+        <tr class="cat-head summary-head"><td colspan="<?= $n + 5 ?>"><strong>Budget totals (all categories)</strong></td></tr>
+        <?php col_head($labels, '', false); ?>
         <tr class="cat-total" id="sum-income"><td>Income</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
-        <tr class="cat-total" id="sum-expense"><td>Total expenses</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
+        <tr class="cat-total" id="sum-expense"><td>Expenses</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
         <tr class="cat-total" id="sum-remaining"><td>Remaining</td><?php for ($i = 0; $i < $n; $i++): ?><td class="num p"></td><?php endfor; ?><td class="num m"></td><td colspan="3"></td></tr>
       </tbody>
     </table>
     <p class="no-print"><button type="submit">Save budget</button></p>
   </div>
 </form>
-<template id="cat-template"><?php cat_rows(['name' => 'New category', 'kind' => 'expense', 'items' => []], '__KEY__', $n, $catOpts); ?></template>
+<template id="cat-template"><?php cat_rows(['name' => '', 'kind' => 'expense', 'items' => []], '__KEY__', $labels, $catOpts); ?></template>
 
 <div class="card no-print">
   <details>

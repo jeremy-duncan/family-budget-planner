@@ -93,3 +93,13 @@ details summary { cursor: pointer; color: var(--accent); }
 .name-cell { display: flex; gap: .4rem; align-items: center; }
 .name-cell select.item-cat { max-width: 10rem; font-size: .85rem; color: var(--text-secondary); }
 tr.item.moved td { background: color-mix(in srgb, var(--series-4) 14%, transparent); }
+.grow { flex: 1; }
+tr.cat-head td { background: var(--surface-0); border-left: 4px solid var(--accent); padding-top: .7rem; padding-bottom: .7rem; }
+tbody.cat + tbody.cat tr.cat-head td, tbody.cat + tbody tr.summary-head td { border-top: 18px solid var(--surface-1); }
+.cat-label { display: inline-flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .03em; }
+.cat-label input.catname { font-size: 1.05rem; font-weight: 650; text-transform: none; letter-spacing: 0; min-width: 14rem; }
+.cat-label select { text-transform: none; letter-spacing: 0; }
+tr.col-head th { padding-top: .5rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; }
+tr.col-head .name-cell .cat-col { width: 10rem; }
+tr.cat-total td:first-child { color: var(--text-secondary); }
+tr.empty td { padding: .7rem .5rem; }

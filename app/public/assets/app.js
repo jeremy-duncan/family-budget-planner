@@ -186,6 +186,10 @@
         const current = sel.closest('tbody.cat').dataset.key;
         sel.replaceChildren(...cats.map((c) => new Option(c.name, c.key, false, c.key === current)));
       });
+      form.querySelectorAll('tbody.cat').forEach((tb) => {
+        tb.querySelector('.cat-total-name').textContent = tb.querySelector('input.catname').value.trim() || 'New category';
+        tb.querySelector('tr.empty').classList.toggle('hidden', tb.querySelectorAll('tr.item').length > 0);
+      });
     };
 
     form.addEventListener('input', (e) => {
@@ -210,15 +214,29 @@
       const t = e.target;
       if (t.matches('.add-item')) {
         const tb = t.closest('tbody');
-        tb.insertBefore(itemRow(tb.dataset.key), tb.querySelector('tr.cat-total'));
+        const row = itemRow(tb.dataset.key);
+        tb.insertBefore(row, tb.querySelector('tr.cat-total'));
         syncCatOptions();
         recalc();
+        row.querySelector('input.name').focus();
       } else if (t.matches('.del-item')) {
         t.closest('tr').remove();
+        syncCatOptions();
         recalc();
       } else if (t.matches('.del-cat')) {
         if (window.confirm('Remove this category and all of its items? (Saved when you click Save budget.)')) { t.closest('tbody').remove(); syncCatOptions(); recalc(); }
       }
+    });
+    form.addEventListener('click', (e) => {
+      if (!e.target.matches('button[type="submit"], button:not([type])')) return;
+      form.querySelectorAll('tr.item').forEach((tr) => {
+        const blankName = tr.querySelector('input.name').value.trim() === '';
+        const noAmounts = [...tr.querySelectorAll('input.amt')].every((i) => num(i.value) === 0);
+        const noNote = tr.querySelector('input.note').value.trim() === '';
+        if (blankName && noAmounts && noNote) tr.remove();
+      });
+      syncCatOptions();
+      recalc();
     });
     const addCat = document.getElementById('add-category');
     if (addCat) {
@@ -231,8 +249,8 @@
         form.querySelector('table.grid').insertBefore(tpl, form.querySelector('tbody#grid-summary'));
         const newTb = form.querySelectorAll('tbody.cat');
         const last = newTb[newTb.length - 1];
-        last.insertBefore(itemRow(k), last.querySelector('tr.cat-total'));
         syncCatOptions();
+        last.scrollIntoView({ block: 'center' });
         last.querySelector('input.catname').focus();
         recalc();
       });
