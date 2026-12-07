@@ -8,16 +8,49 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect('/');
 }
 require_csrf();
-$budget = owned_budget((int)($_POST['budget_id'] ?? 0), (int)$user['id']);
+$action = $_POST['action'] ?? 'grid';
+// Delete and sharing need manage access (owner or admin); everything else needs edit.
+$budget = budget_for((int)($_POST['budget_id'] ?? 0), $user, in_array($action, ['delete', 'share_add', 'share_remove'], true) ? 'manage' : 'edit');
 $bid = (int)$budget['id'];
 $n = count($budget['period_labels']);
 $pdo = db();
-$action = $_POST['action'] ?? 'grid';
-
 if ($action === 'delete') {
-    $pdo->prepare('DELETE FROM budget WHERE id = ? AND owner_id = ?')->execute([$bid, $user['id']]);
+    $pdo->prepare('DELETE FROM budget WHERE id = ?')->execute([$bid]);
+    audit('budget_deleted', $bid, $budget['name']);
     flash('Budget deleted.');
     redirect('/');
+}
+
+if ($action === 'share_add') {
+    $target = trim((string)($_POST['username'] ?? ''));
+    $access = ($_POST['access'] ?? '') === 'edit' ? 'edit' : 'view';
+    $st = $pdo->prepare('SELECT id, username, role, is_active FROM app_user WHERE username = ?');
+    $st->execute([$target]);
+    $t = $st->fetch();
+    if (!$t || !$t['is_active']) {
+        flash("No active user named \"$target\".", 'err');
+    } elseif ((int)$t['id'] === (int)$budget['owner_id']) {
+        flash("$target owns this budget already.", 'err');
+    } else {
+        $pdo->prepare('INSERT INTO budget_share (budget_id, user_id, access, granted_by) VALUES (?, ?, ?, ?)
+                       ON CONFLICT (budget_id, user_id) DO UPDATE SET access = EXCLUDED.access, granted_by = EXCLUDED.granted_by, granted_at = now()')
+            ->execute([$bid, $t['id'], $access, $user['id']]);
+        audit('budget_shared', $bid, $budget['name'], "{$t['username']}: $access");
+        $note = ($t['role'] === 'viewer' && $access === 'edit') ? " (their Viewer role limits them to viewing)" : '';
+        flash("Shared with {$t['username']} ($access access)$note.");
+    }
+    redirect('/budget.php?id=' . $bid);
+}
+
+if ($action === 'share_remove') {
+    $uid = (int)($_POST['user_id'] ?? 0);
+    $st = $pdo->prepare('DELETE FROM budget_share s USING app_user u WHERE s.budget_id = ? AND s.user_id = ? AND u.id = s.user_id RETURNING u.username');
+    $st->execute([$bid, $uid]);
+    if ($name = $st->fetchColumn()) {
+        audit('budget_unshared', $bid, $budget['name'], $name);
+        flash("$name no longer has access.");
+    }
+    redirect('/budget.php?id=' . $bid);
 }
 
 if ($action === 'settings') {

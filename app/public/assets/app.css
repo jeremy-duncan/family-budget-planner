@@ -103,3 +103,24 @@ tr.col-head th { padding-top: .5rem; font-size: .75rem; text-transform: uppercas
 tr.col-head .name-cell .cat-col { width: 10rem; }
 tr.cat-total td:first-child { color: var(--text-secondary); }
 tr.empty td { padding: .7rem .5rem; }
+fieldset.plain { border: 1px solid var(--border); min-width: 0; margin: 0 0 1.2rem; }
+fieldset.plain:disabled input, fieldset.plain:disabled select { border-color: transparent; background: transparent; }
+form > fieldset.plain { border: none; padding: 0; margin: 0; }
+.login.wide { max-width: 560px; }
+.qr { margin: .8rem 0; }
+.qr img { background: #fff; padding: 6px; border-radius: 6px; image-rendering: pixelated; }
+pre.codes { font-size: 1.05rem; line-height: 1.7; background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: .8rem 1.2rem; columns: 2; }
+code.secret { font-size: 1.05rem; background: var(--surface-0); padding: .3rem .6rem; border-radius: 6px; user-select: all; word-break: break-all; }
+.card.reveal { border: 2px solid var(--series-4); }
+ol.steps li { margin-bottom: .6rem; }
+label.check { display: flex; gap: .5rem; align-items: center; margin: .8rem 0; }
+.role-badge { font-size: .72rem; border: 1px solid var(--border); border-radius: 999px; padding: .05rem .45rem; color: var(--text-secondary); }
+.small-btn { padding: .2rem .55rem; font-size: .82rem; }
+td.actions { white-space: nowrap; }
+td.actions form { margin-right: .25rem; }
+.inline-details { display: inline-block; vertical-align: middle; }
+.inline-details[open] { display: block; margin-top: .4rem; }
+.roles-table { margin-top: .8rem; max-width: 900px; }
+a.who { text-decoration: none; color: var(--text-secondary); }
+.login label.check { justify-content: flex-start; }
+.login label.check input { width: auto; margin: 0; }

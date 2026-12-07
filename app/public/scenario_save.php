@@ -39,7 +39,7 @@ function clamp_int(mixed $v, int $min, int $max, int $default): int
 switch ($action) {
     case 'create':
     case 'quick':
-        $budget = owned_budget((int)($_POST['budget_id'] ?? 0), $uid);
+        $budget = budget_for((int)($_POST['budget_id'] ?? 0), $user, 'edit');
         $name = trim((string)($_POST['name'] ?? ''));
         if ($name === '') {
             flash('Scenario name is required.', 'err');
@@ -69,13 +69,13 @@ switch ($action) {
         redirect('/scenario.php?id=' . $sid);
 
     case 'seed':
-        $budget = owned_budget((int)($_POST['budget_id'] ?? 0), $uid);
+        $budget = budget_for((int)($_POST['budget_id'] ?? 0), $user, 'edit');
         $n = seed_default_scenarios($budget);
         flash($n ? "Added $n built-in scenario(s)." : 'All built-in scenarios are already present.');
         redirect('/budget.php?id=' . $budget['id']);
 
     case 'duplicate':
-        $s = owned_scenario((int)($_POST['scenario_id'] ?? 0), $uid);
+        [$s] = scenario_for((int)($_POST['scenario_id'] ?? 0), $user, 'edit');
         $name = unique_name((int)$s['budget_id'], $s['name'] . ' copy');
         $st = $pdo->prepare('INSERT INTO scenario (budget_id, name, description, horizon_months, starting_balance) VALUES (?, ?, ?, ?, ?) RETURNING id');
         $st->execute([$s['budget_id'], $name, $s['description'], $s['horizon_months'], $s['starting_balance']]);
@@ -87,13 +87,13 @@ switch ($action) {
         redirect('/scenario.php?id=' . $nid);
 
     case 'delete':
-        $s = owned_scenario((int)($_POST['scenario_id'] ?? 0), $uid);
+        [$s] = scenario_for((int)($_POST['scenario_id'] ?? 0), $user, 'edit');
         $pdo->prepare('DELETE FROM scenario WHERE id = ?')->execute([$s['id']]);
         flash('Scenario deleted.');
         redirect('/budget.php?id=' . $s['budget_id']);
 
     case 'update':
-        $s = owned_scenario((int)($_POST['scenario_id'] ?? 0), $uid);
+        [$s] = scenario_for((int)($_POST['scenario_id'] ?? 0), $user, 'edit');
         $bid = (int)$s['budget_id'];
         // Valid targets for this budget.
         $cs = $pdo->prepare('SELECT id FROM category WHERE budget_id = ?');

@@ -6,7 +6,9 @@ return [
     'db_dsn'               => 'pgsql:host=localhost;port=5432;dbname=budgetapp',
     'db_user'              => 'budgetapp',
     'db_pass'              => 'CHANGE_ME',
-    // Let visitors create their own accounts. Leave false and use app/bin/create-user.php instead.
+    // 32 random bytes, base64 (openssl rand -base64 32). Encrypts MFA secrets; keep it with your backups.
+    'secret_key'           => 'CHANGE_ME',
+    // Let visitors create their own accounts (they start as Viewers and must enroll MFA).
     'allow_registration'   => false,
     'session_idle_minutes' => 30,
 ];

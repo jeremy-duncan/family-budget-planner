@@ -4,7 +4,7 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/budget.php';
 
 $user = require_login();
-$budget = owned_budget((int)($_GET['id'] ?? 0), (int)$user['id']);
+$budget = budget_for((int)($_GET['id'] ?? 0), $user, 'view');
 $cats = load_budget_tree($budget);
 
 $fname = preg_replace('/[^A-Za-z0-9 _.-]/', '', $budget['name']) ?: 'budget';

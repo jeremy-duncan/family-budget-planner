@@ -7,6 +7,7 @@ $user = require_login();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'create') {
     require_csrf();
+    require_role($user, 'admin', 'editor');
     $name = trim((string)($_POST['name'] ?? ''));
     $labels = array_values(array_filter(array_map('trim', explode(',', (string)($_POST['periods'] ?? '')))));
     $labels = $labels ?: ['1st Pay', '2nd Pay'];
@@ -29,33 +30,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
         $pdo->prepare('INSERT INTO line_item (category_id, name, amounts) VALUES (?, ?, ?::numeric[])')
             ->execute([(int)$c->fetchColumn(), $item, $zeros]);
     }
-    seed_default_scenarios(owned_budget($bid, (int)$user['id']));
+    seed_default_scenarios(budget_for($bid, $user, 'manage'));
     $pdo->commit();
     flash('Budget created. Enter your line items below, then click Save budget.');
     redirect('/budget.php?id=' . $bid);
 }
 
-$st = db()->prepare('SELECT b.*, (SELECT count(*) FROM scenario s WHERE s.budget_id = b.id) AS scenarios
-                     FROM budget b WHERE owner_id = ? ORDER BY updated_at DESC');
-$st->execute([$user['id']]);
-$budgets = $st->fetchAll();
+$budgets = visible_budgets($user);
+$canCreate = can_create_budgets($user);
+$accessLabel = ['manage' => 'Owner', 'edit' => 'Can edit', 'view' => 'View only'];
 
 render_header('Budgets', $user);
 ?>
-<h1>Your budgets</h1>
+<h1><?= is_admin($user) ? 'All budgets' : 'Your budgets' ?></h1>
 <div class="card">
-<?php if (!$budgets): ?>
+<?php if (!$budgets && $canCreate): ?>
   <p>No budgets yet. Import a spreadsheet like your current budget workbook, or start a blank budget below.</p>
   <p><a class="btn" href="/import.php">Import a spreadsheet</a></p>
+<?php elseif (!$budgets): ?>
+  <p>No budgets have been shared with you yet. Ask a budget's owner to share it with <strong><?= h($user['username']) ?></strong>.</p>
 <?php else: ?>
   <table class="budget-list">
-    <thead><tr><th>Budget</th><th class="num">Monthly income</th><th class="num">Monthly expenses</th><th class="num">Remaining</th><th class="num">Scenarios</th><th>Updated</th></tr></thead>
+    <thead><tr><th>Budget</th><th>Owner</th><th>Your access</th><th class="num">Monthly income</th><th class="num">Monthly expenses</th><th class="num">Remaining</th><th class="num">Scenarios</th><th>Updated</th></tr></thead>
     <tbody>
     <?php foreach ($budgets as $b):
         $b['period_labels'] = pg_array_parse($b['period_labels']);
-        $s = budget_summary($b, load_budget_tree($b)); ?>
+        $s = budget_summary($b, load_budget_tree($b));
+        $sc = db()->prepare('SELECT count(*) FROM scenario WHERE budget_id = ?');
+        $sc->execute([$b['id']]);
+        $b['scenarios'] = (int)$sc->fetchColumn(); ?>
       <tr>
         <td><a href="/budget.php?id=<?= (int)$b['id'] ?>"><?= h($b['name']) ?></a></td>
+        <td class="small"><?= (int)$b['owner_id'] === (int)$user['id'] ? 'You' : h($b['owner_name']) ?></td>
+        <td class="small"><?= h(is_admin($user) && (int)$b['owner_id'] !== (int)$user['id'] ? 'Administrator' : $accessLabel[$b['access']]) ?></td>
         <td class="num"><?= money($s['income_month']) ?></td>
         <td class="num"><?= money($s['expense_month']) ?></td>
         <td class="num <?= $s['net_month'] < 0 ? 'neg' : 'pos' ?>"><?= money($s['net_month']) ?></td>
@@ -68,6 +75,7 @@ render_header('Budgets', $user);
 <?php endif; ?>
 </div>
 
+<?php if ($canCreate): ?>
 <div class="card">
   <h2>Start a blank budget</h2>
   <form method="post" action="/" class="row">
@@ -80,4 +88,5 @@ render_header('Budgets', $user);
   </form>
   <p class="muted small">Pay periods become the amount columns (for example "1st Pay, 2nd Pay" for twice-monthly pay, or "Monthly"). Monthly totals are the sum of all columns.</p>
 </div>
+<?php endif; ?>
 <?php render_footer();

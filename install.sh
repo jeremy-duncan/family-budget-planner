@@ -16,7 +16,7 @@
 #   --ecdsa-cert FILE      Your ECDSA/RSA fallback certificate     } with pqc/make-pqc-certs.sh
 #   --ecdsa-key FILE       Its private key
 #   --ecdsa-chain FILE     Its CA chain (optional)
-#   --admin-user NAME      Create this application user (prompts for the password)
+#   --admin-user NAME      Create this administrator (prompts for the password)
 #   --allow-registration   Let visitors create their own accounts
 #   --app-dir DIR          Install location (default /opt/budgetapp)
 #   --no-firewall          Do not add ufw rules
@@ -123,9 +123,13 @@ runuser -u postgres -- psql -tAc 'SELECT 1' >/dev/null || die "PostgreSQL is not
 
 install -d -m 0750 -o root -g www-data "$CONF_DIR"
 DB_PASS=""
+SECRET_KEY=""
 if [[ -f "$CONF_DIR/config.php" ]]; then
     DB_PASS=$(php -r '$c = require $argv[1]; echo $c["db_pass"] ?? "";' "$CONF_DIR/config.php")
+    # The MFA encryption key must survive re-runs, or every enrolled authenticator stops working.
+    SECRET_KEY=$(php -r '$c = require $argv[1]; echo $c["secret_key"] ?? "";' "$CONF_DIR/config.php")
 fi
+[[ -n "$SECRET_KEY" ]] || SECRET_KEY=$(openssl rand -base64 32)
 [[ -n "$DB_PASS" && "$DB_PASS" != CHANGE_ME ]] || DB_PASS=$(openssl rand -base64 36 | tr -d '/+=\n' | cut -c1-40)
 
 if [[ "$(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$DB_USER'")" == 1 ]]; then
@@ -148,12 +152,15 @@ step "Writing $CONF_DIR/config.php"
 umask 027
 cat > "$CONF_DIR/config.php" <<PHP
 <?php
-// Written by install.sh. Database password is random; keep this file mode 0640 root:www-data.
+// Written by install.sh. Contains secrets; keep this file mode 0640 root:www-data.
 return [
     'app_name'             => 'Family Budget Planner',
     'db_dsn'               => 'pgsql:host=localhost;port=5432;dbname=$DB_NAME',
     'db_user'              => '$DB_USER',
     'db_pass'              => '$DB_PASS',
+    // Encrypts MFA secrets in the database. Back it up with the database; if it is lost,
+    // every user must re-enroll MFA (sudo -u www-data php $APP_DIR/bin/create-user.php USER --reset-mfa).
+    'secret_key'           => '$SECRET_KEY',
     'allow_registration'   => $ALLOW_REG,
     'session_idle_minutes' => 30,
 ];
@@ -258,7 +265,7 @@ fi
 
 if [[ -n "$ADMIN_USER" ]]; then
     step "Creating application user $ADMIN_USER"
-    runuser -u www-data -- env BUDGETAPP_CONFIG="$CONF_DIR/config.php" php "$APP_DIR/bin/create-user.php" "$ADMIN_USER"
+    runuser -u www-data -- env BUDGETAPP_CONFIG="$CONF_DIR/config.php" php "$APP_DIR/bin/create-user.php" "$ADMIN_USER" --role admin
 fi
 
 step "Verifying TLS handshakes"
@@ -302,4 +309,5 @@ if [[ -f "$SSL_DIR/ca-ecdsa.crt" ]]; then
     echo "Private CA certificates to import into clients:"
     echo "  $SSL_DIR/ca-ecdsa.crt (browsers)   $SSL_DIR/ca-mldsa.crt (ML-DSA capable clients)"
 fi
-[[ -n "$ADMIN_USER" ]] || echo "Create a login: sudo -u www-data php $APP_DIR/bin/create-user.php <username>"
+[[ -n "$ADMIN_USER" ]] || echo "Create a login: sudo -u www-data php $APP_DIR/bin/create-user.php <username> --role admin"
+echo "Sign in, set up Google Authenticator when asked, then add other users under Users."

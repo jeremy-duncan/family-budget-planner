@@ -4,8 +4,8 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/budget.php';
 
 $user = require_login();
-$s = owned_scenario((int)($_GET['id'] ?? 0), (int)$user['id']);
-$budget = owned_budget((int)$s['budget_id'], (int)$user['id']);
+[$s, $budget] = scenario_for((int)($_GET['id'] ?? 0), $user, 'view');
+$canEdit = ACCESS_RANK[$budget['access']] >= ACCESS_RANK['edit'];
 $cats = load_budget_tree($budget);
 $adjs = load_adjustments((int)$s['id']);
 $H = (int)$s['horizon_months'];
@@ -99,8 +99,8 @@ $diff = $ts['ending_balance'] - $tb['ending_balance'];
   <h1><?= h($s['name']) ?></h1>
   <div class="row no-print">
     <a class="btn secondary" href="/compare.php?budget=<?= (int)$budget['id'] ?>&amp;s[]=<?= (int)$s['id'] ?>">Compare</a>
-    <form method="post" action="/scenario_save.php" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="duplicate"><input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>"><button class="secondary" type="submit">Duplicate</button></form>
-    <form method="post" action="/scenario_save.php" class="inline" data-confirm="Delete this scenario?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>"><button class="danger" type="submit">Delete</button></form>
+    <?php if ($canEdit): ?><form method="post" action="/scenario_save.php" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="duplicate"><input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>"><button class="secondary" type="submit">Duplicate</button></form>
+    <form method="post" action="/scenario_save.php" class="inline" data-confirm="Delete this scenario?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>"><button class="danger" type="submit">Delete</button></form><?php endif; ?>
   </div>
 </div>
 <?php if ($s['description']): ?><p class="muted"><?= h($s['description']) ?></p><?php endif; ?>
@@ -122,7 +122,9 @@ $diff = $ts['ending_balance'] - $tb['ending_balance'];
   <div class="card"><h2>Expenses by category</h2><div class="chart-box"><canvas id="chart-stack" role="img" aria-label="Scenario expenses by category by month"></canvas></div></div>
 </div>
 
+<?php if (!$canEdit): ?><div class="flash">You have view-only access to this budget, so this scenario cannot be changed.</div><?php endif; ?>
 <form method="post" action="/scenario_save.php" id="adj-form" class="card scroll mt">
+  <fieldset class="plain"<?= $canEdit ? '' : ' disabled' ?>>
   <?= csrf_field() ?>
   <input type="hidden" name="action" value="update">
   <input type="hidden" name="scenario_id" value="<?= (int)$s['id'] ?>">
@@ -141,10 +143,11 @@ $diff = $ts['ending_balance'] - $tb['ending_balance'];
       <?php foreach ($adjs as $i => $a) { adj_row('e' . $i, $a, $cats); } ?>
     </tbody>
   </table>
-  <p class="row no-print"><button type="button" class="secondary" id="add-adj">+ Add change</button><button type="submit">Save scenario</button></p>
+  <?php if ($canEdit): ?><p class="row no-print"><button type="button" class="secondary" id="add-adj">+ Add change</button><button type="submit">Save scenario</button></p><?php endif; ?>
   <?php if ($adjs): ?>
     <ul class="small muted"><?php foreach ($adjs as $a): ?><li><?= h(describe_adjustment($a, $cats)) ?></li><?php endforeach; ?></ul>
   <?php endif; ?>
+  </fieldset>
 </form>
 <template id="adj-template"><?php adj_row('__KEY__', ['target' => 'all_expense', 'target_id' => null, 'mode' => 'percent', 'value' => 0, 'start_month' => 1, 'end_month' => null, 'new_name' => '', 'new_kind' => 'expense'], $cats); ?></template>
 

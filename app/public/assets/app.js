@@ -278,7 +278,8 @@
     form.addEventListener('click', (e) => {
       if (e.target.matches('.del-adj')) e.target.closest('tr').remove();
     });
-    document.getElementById('add-adj').addEventListener('click', () => {
+    const addAdj = document.getElementById('add-adj');
+    if (addAdj) addAdj.addEventListener('click', () => {
       const tpl = document.getElementById('adj-template').content.cloneNode(true);
       const k = 'n' + (++seq);
       tpl.querySelectorAll('[name]').forEach((el) => { el.name = el.name.replace('__KEY__', k); });
@@ -294,7 +295,28 @@
     if (msg && !window.confirm(msg)) e.preventDefault();
   });
 
+  // ---------- Account and admin helpers ----------
+  function accountHelpers() {
+    document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => {
+      const text = document.getElementById(btn.dataset.copy).textContent;
+      navigator.clipboard.writeText(text).then(() => { btn.textContent = 'Copied'; }, () => { btn.textContent = 'Select and copy manually'; });
+    }));
+    document.querySelectorAll('[data-print]').forEach((btn) => btn.addEventListener('click', () => window.print()));
+    document.querySelectorAll('select.autosubmit').forEach((sel) => sel.addEventListener('change', () => sel.form.submit()));
+    const qr = document.getElementById('qr');
+    if (qr && typeof qrcode !== 'undefined') {
+      const q = qrcode(0, 'M');
+      q.addData(qr.dataset.uri);
+      q.make();
+      const img = new Image();
+      img.src = q.createDataURL(6, 4);
+      img.alt = 'QR code for your authenticator app';
+      qr.appendChild(img);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    accountHelpers();
     const el = document.getElementById('chart-data');
     if (el) {
       const d = JSON.parse(el.textContent);

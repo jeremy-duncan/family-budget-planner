@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../lib/bootstrap.php';
+require __DIR__ . '/../lib/mfa.php';
 
 if (empty(config()['allow_registration'])) {
     http_response_code(404);
@@ -16,17 +17,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $p2 = (string)($_POST['password2'] ?? '');
     if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $u)) {
         $error = 'Username must be 3 to 64 letters, digits, dot, dash or underscore.';
-    } elseif (strlen($p) < 15) {
-        $error = 'Password must be at least 15 characters.';
+    } elseif ($problem = password_problem($p, $u)) {
+        $error = $problem;
     } elseif ($p !== $p2) {
         $error = 'Passwords do not match.';
     } else {
         try {
-            $st = db()->prepare('INSERT INTO app_user (username, display_name, password_hash) VALUES (?, ?, ?) RETURNING id');
+            // Self-registered accounts start as Viewers and must enroll MFA before first use.
+            $st = db()->prepare("INSERT INTO app_user (username, display_name, role, password_hash) VALUES (?, ?, 'viewer', ?) RETURNING id");
             $st->execute([$u, mb_substr($d, 0, 120), password_hash($p, password_algo())]);
+            $id = (int)$st->fetchColumn();
+            audit('user_registered', $id, $u, 'self-registration, viewer', $id, $u);
             session_regenerate_id(true);
-            $_SESSION['uid'] = (int)$st->fetchColumn();
-            redirect('/');
+            $_SESSION['pending'] = ['uid' => $id, 'at' => time(), 'mfa_ok' => false];
+            redirect(login_next_step());
         } catch (PDOException $e) {
             $error = 'That username is already taken.';
         }

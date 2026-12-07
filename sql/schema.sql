@@ -82,4 +82,58 @@ CREATE TABLE IF NOT EXISTS scenario_adjustment (
 );
 CREATE INDEX IF NOT EXISTS scenario_adj_scenario_idx ON scenario_adjustment(scenario_id);
 
+
+-- ---------------------------------------------------------------------------
+-- Users, roles and MFA (upgrade-safe: every statement can be re-run)
+-- role: admin (manage users, all budgets), editor (create/edit budgets), viewer (read only)
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'editor';
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS password_changed_at timestamptz;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_secret text;          -- encrypted with config secret_key
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_last_step bigint NOT NULL DEFAULT 0;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS created_by bigint REFERENCES app_user(id) ON DELETE SET NULL;
+DO $$ BEGIN
+    ALTER TABLE app_user ADD CONSTRAINT app_user_role_chk CHECK (role IN ('admin','editor','viewer'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Upgrade: if no administrator exists yet, the earliest account becomes one.
+UPDATE app_user SET role = 'admin'
+ WHERE id = (SELECT min(id) FROM app_user)
+   AND NOT EXISTS (SELECT 1 FROM app_user WHERE role = 'admin');
+
+CREATE TABLE IF NOT EXISTS mfa_recovery_code (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    bigint NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    code_hash  text NOT NULL,          -- HMAC-SHA256 of the code with config secret_key
+    used_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS mfa_recovery_user_idx ON mfa_recovery_code(user_id);
+
+-- Budget sharing: owners (and admins) grant other users edit or view access.
+CREATE TABLE IF NOT EXISTS budget_share (
+    budget_id  bigint NOT NULL REFERENCES budget(id) ON DELETE CASCADE,
+    user_id    bigint NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+    access     text NOT NULL CHECK (access IN ('edit','view')),
+    granted_by bigint REFERENCES app_user(id) ON DELETE SET NULL,
+    granted_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (budget_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS budget_share_user_idx ON budget_share(user_id);
+
+-- Security audit log.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    at         timestamptz NOT NULL DEFAULT now(),
+    actor_id   bigint REFERENCES app_user(id) ON DELETE SET NULL,
+    actor_name text NOT NULL DEFAULT '',
+    action     text NOT NULL,
+    target_id  bigint,
+    target     text NOT NULL DEFAULT '',
+    detail     text NOT NULL DEFAULT '',
+    ip         text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log(at DESC);
+
 COMMIT;

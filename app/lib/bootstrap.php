@@ -111,6 +111,10 @@ function require_csrf(): void
     }
 }
 
+const ROLES = ['admin' => 'Administrator', 'editor' => 'Editor', 'viewer' => 'Viewer'];
+const PENDING_LOGIN_SECONDS = 600;
+
+/** The fully signed-in user (password + MFA + password change done), or null. */
 function current_user(): ?array
 {
     if (empty($_SESSION['uid'])) {
@@ -118,9 +122,16 @@ function current_user(): ?array
     }
     static $u = null;
     if ($u === null) {
-        $st = db()->prepare('SELECT id, username, display_name FROM app_user WHERE id = ?');
+        $st = db()->prepare('SELECT id, username, display_name, role, is_active, totp_enabled, must_change_password
+                             FROM app_user WHERE id = ?');
         $st->execute([$_SESSION['uid']]);
         $u = $st->fetch() ?: null;
+        if (!$u || !$u['is_active']) {
+            // Account removed or disabled: end the session immediately.
+            $_SESSION = [];
+            session_regenerate_id(true);
+            $u = null;
+        }
     }
     return $u;
 }
@@ -129,10 +140,108 @@ function require_login(): array
 {
     $u = current_user();
     if (!$u) {
-        header('Location: /login.php');
-        exit;
+        redirect('/login.php');
+    }
+    // An admin reset MFA or the password while this session was open: finish setup first.
+    if (!$u['totp_enabled'] || $u['must_change_password']) {
+        $_SESSION['pending'] = ['uid' => (int)$u['id'], 'at' => time(), 'mfa_ok' => (bool)$u['totp_enabled']];
+        unset($_SESSION['uid']);
+        redirect(login_next_step());
     }
     return $u;
+}
+
+function is_admin(array $u): bool
+{
+    return $u['role'] === 'admin';
+}
+
+function can_create_budgets(array $u): bool
+{
+    return in_array($u['role'], ['admin', 'editor'], true);
+}
+
+function require_role(array $u, string ...$roles): void
+{
+    if (!in_array($u['role'], $roles, true)) {
+        http_response_code(403);
+        exit('You do not have permission to do that.');
+    }
+}
+
+// ---- Staged sign-in: password, then MFA (enroll or verify), then forced password change ----
+
+/** The account in the middle of signing in, or null if there is none or it timed out. */
+function pending_user(): ?array
+{
+    $p = $_SESSION['pending'] ?? null;
+    if (!$p || time() - $p['at'] > PENDING_LOGIN_SECONDS) {
+        unset($_SESSION['pending']);
+        return null;
+    }
+    $st = db()->prepare('SELECT * FROM app_user WHERE id = ? AND is_active');
+    $st->execute([$p['uid']]);
+    return $st->fetch() ?: null;
+}
+
+/** Where the signing-in user goes next; completes sign-in when nothing is left. */
+function login_next_step(): string
+{
+    $u = pending_user();
+    if (!$u) {
+        unset($_SESSION['pending']);
+        return '/login.php';
+    }
+    if (!$u['totp_enabled']) {
+        return '/mfa_setup.php';
+    }
+    if (empty($_SESSION['pending']['mfa_ok'])) {
+        return '/mfa.php';
+    }
+    if ($u['must_change_password']) {
+        return '/change_password.php';
+    }
+    session_regenerate_id(true);
+    unset($_SESSION['pending']);
+    $_SESSION['uid'] = (int)$u['id'];
+    db()->prepare('UPDATE app_user SET last_login = now(), failed_logins = 0, locked_until = NULL WHERE id = ?')->execute([$u['id']]);
+    audit('login', (int)$u['id'], $u['username'], '', (int)$u['id'], $u['username']);
+    return '/';
+}
+
+/** Count a failed password or MFA attempt; 5 in a row lock the account for 15 minutes. */
+function record_failed_attempt(?array $u, string $what): void
+{
+    if ($u) {
+        db()->prepare("UPDATE app_user SET failed_logins = failed_logins + 1,
+                       locked_until = CASE WHEN failed_logins + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END
+                       WHERE id = ?")->execute([$u['id']]);
+        audit($what . '_failed', (int)$u['id'], $u['username'], '', (int)$u['id'], $u['username']);
+    }
+    $_SESSION['login_fail'] = ($_SESSION['login_fail'] ?? 0) + 1;
+    $_SESSION['login_fail_at'] = time();
+}
+
+function account_locked(?array $u): bool
+{
+    if (($_SESSION['login_fail'] ?? 0) >= 5 && time() - ($_SESSION['login_fail_at'] ?? 0) < 900) {
+        return true;
+    }
+    if (!$u || empty($u['locked_until'])) {
+        return false;
+    }
+    return strtotime($u['locked_until']) > time();
+}
+
+/** Write one security event. Actor defaults to the signed-in user. */
+function audit(string $action, ?int $targetId = null, string $target = '', string $detail = '', ?int $actorId = null, string $actorName = ''): void
+{
+    if ($actorId === null && ($cu = current_user())) {
+        $actorId = (int)$cu['id'];
+        $actorName = $cu['username'];
+    }
+    db()->prepare('INSERT INTO audit_log (actor_id, actor_name, action, target_id, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$actorId, $actorName, $action, $targetId, mb_substr($target, 0, 200), mb_substr($detail, 0, 1000), $_SERVER['REMOTE_ADDR'] ?? 'cli']);
 }
 
 function redirect(string $to): never
@@ -157,31 +266,86 @@ function password_algo(): string|int
     return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
 }
 
-/** Fetch a budget the current user owns, or stop with 404. */
-function owned_budget(int $budgetId, int $userId): array
+/**
+ * Access level a user has to a budget:
+ *   manage  owner (editor or admin role) or any admin: edit, share, delete
+ *   edit    shared with edit access, user role editor or admin
+ *   view    shared with view access, or the user's role is viewer
+ *   none
+ */
+function budget_access_level(array $budget, array $user): string
 {
-    $st = db()->prepare('SELECT * FROM budget WHERE id = ? AND owner_id = ?');
-    $st->execute([$budgetId, $userId]);
+    if (is_admin($user)) {
+        return 'manage';
+    }
+    $owner = (int)$budget['owner_id'] === (int)$user['id'];
+    $share = null;
+    if (!$owner) {
+        $st = db()->prepare('SELECT access FROM budget_share WHERE budget_id = ? AND user_id = ?');
+        $st->execute([$budget['id'], $user['id']]);
+        $share = $st->fetchColumn() ?: null;
+        if (!$share) {
+            return 'none';
+        }
+    }
+    if ($user['role'] === 'viewer') {
+        return 'view';
+    }
+    return $owner ? 'manage' : ($share === 'edit' ? 'edit' : 'view');
+}
+
+const ACCESS_RANK = ['none' => 0, 'view' => 1, 'edit' => 2, 'manage' => 3];
+
+/** Load a budget the user may use at level $need (view, edit, manage), or stop with 404/403. */
+function budget_for(int $budgetId, array $user, string $need = 'view'): array
+{
+    $st = db()->prepare('SELECT * FROM budget WHERE id = ?');
+    $st->execute([$budgetId]);
     $b = $st->fetch();
-    if (!$b) {
+    $level = $b ? budget_access_level($b, $user) : 'none';
+    if ($level === 'none') {
         http_response_code(404);
         exit('Budget not found.');
     }
+    if (ACCESS_RANK[$level] < ACCESS_RANK[$need]) {
+        http_response_code(403);
+        exit('You have ' . $level . ' access to this budget; this needs ' . $need . ' access.');
+    }
     $b['period_labels'] = pg_array_parse($b['period_labels']);
+    $b['access'] = $level;
     return $b;
 }
 
-/** Fetch a scenario whose budget the current user owns, or stop with 404. */
-function owned_scenario(int $scenarioId, int $userId): array
+/** Load a scenario through its budget's access check. Returns [scenario, budget]. */
+function scenario_for(int $scenarioId, array $user, string $need = 'view'): array
 {
-    $st = db()->prepare('SELECT s.* FROM scenario s JOIN budget b ON b.id = s.budget_id WHERE s.id = ? AND b.owner_id = ?');
-    $st->execute([$scenarioId, $userId]);
+    $st = db()->prepare('SELECT * FROM scenario WHERE id = ?');
+    $st->execute([$scenarioId]);
     $s = $st->fetch();
     if (!$s) {
         http_response_code(404);
         exit('Scenario not found.');
     }
-    return $s;
+    return [$s, budget_for((int)$s['budget_id'], $user, $need)];
+}
+
+/** Budgets visible to the user, with their access level. Admins see all. */
+function visible_budgets(array $user): array
+{
+    if (is_admin($user)) {
+        $st = db()->query('SELECT b.*, u.username AS owner_name FROM budget b JOIN app_user u ON u.id = b.owner_id ORDER BY b.updated_at DESC');
+    } else {
+        $st = db()->prepare('SELECT b.*, u.username AS owner_name FROM budget b JOIN app_user u ON u.id = b.owner_id
+                             WHERE b.owner_id = :u OR EXISTS (SELECT 1 FROM budget_share s WHERE s.budget_id = b.id AND s.user_id = :u)
+                             ORDER BY b.updated_at DESC');
+        $st->execute(['u' => $user['id']]);
+    }
+    $out = [];
+    foreach ($st->fetchAll() as $b) {
+        $b['access'] = budget_access_level($b, $user);
+        $out[] = $b;
+    }
+    return $out;
 }
 
 /** Parse a one-dimensional PostgreSQL array literal ({a,"b c",3.5}) into a PHP array of strings. */
@@ -263,8 +427,15 @@ function render_header(string $title, ?array $user = null): void
     echo '</head><body>';
     echo '<header class="topbar"><a class="brand" href="/">' . h($app) . '</a>';
     if ($user) {
-        echo '<nav><a href="/">Budgets</a><a href="/import.php">Import spreadsheet</a>';
-        echo '<span class="who">' . h($user['display_name'] ?: $user['username']) . '</span>';
+        echo '<nav><a href="/">Budgets</a>';
+        if (can_create_budgets($user)) {
+            echo '<a href="/import.php">Import spreadsheet</a>';
+        }
+        if (is_admin($user)) {
+            echo '<a href="/users.php">Users</a><a href="/audit.php">Audit log</a>';
+        }
+        echo '<a class="who" href="/account.php" title="Account and security">' . h($user['display_name'] ?: $user['username'])
+            . ' <span class="role-badge">' . h(ROLES[$user['role']] ?? $user['role']) . '</span></a>';
         echo '<form method="post" action="/logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav>';
     }
     echo '</header><main>';

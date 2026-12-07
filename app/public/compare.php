@@ -4,7 +4,7 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/budget.php';
 
 $user = require_login();
-$budget = owned_budget((int)($_GET['budget'] ?? 0), (int)$user['id']);
+$budget = budget_for((int)($_GET['budget'] ?? 0), $user, 'view');
 $cats = load_budget_tree($budget);
 $st = db()->prepare('SELECT * FROM scenario WHERE budget_id = ? ORDER BY created_at, id');
 $st->execute([$budget['id']]);

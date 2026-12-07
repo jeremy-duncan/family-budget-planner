@@ -5,6 +5,7 @@ require __DIR__ . '/../lib/budget.php';
 require __DIR__ . '/../lib/xlsx.php';
 
 $user = require_login();
+require_role($user, 'admin', 'editor');
 $action = $_POST['action'] ?? '';
 $preview = null;
 
@@ -43,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (preg_match('/^\d{4}-\d{2}$/', $start)) {
             db()->prepare('UPDATE budget SET start_month = ? WHERE id = ?')->execute([$start . '-01', $bid]);
         }
-        $n = seed_default_scenarios(owned_budget($bid, (int)$user['id']));
+        $n = seed_default_scenarios(budget_for($bid, $user, 'manage'));
+        audit('budget_imported', $bid, $name);
         unset($_SESSION['import']);
         flash("Imported \"$name\" with $n built-in scenarios.");
         redirect('/budget.php?id=' . $bid);
